@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Football Teams</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --accent: #15803d;
+      --accent-dark: #166534;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+    .wrap { max-width: 640px; margin: 0 auto; padding: 16px; }
+    header { padding: 12px 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    header h1 { font-size: 1.2rem; margin: 0; }
+    nav button { background: transparent; border: none; color: var(--muted); font-size: 0.95rem; padding: 8px 12px; border-radius: 8px; cursor: pointer; }
+    nav button.active, nav button:hover { color: var(--text); background: var(--card); }
+    .card { background: var(--card); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+    h2 { font-size: 1.05rem; margin: 0 0 12px; }
+    input, button { font-size: 1rem; padding: 12px 14px; border-radius: 10px; border: none; }
+    input[type="text"], input[type="date"], input[type="number"] { background: #0b1220; color: var(--text); border: 1px solid #334155; width: 100%; }
+    button.primary { background: var(--accent); color: #fff; font-weight: 600; width: 100%; margin-top: 8px; padding: 14px; cursor: pointer; }
+    button.primary:hover { background: var(--accent-dark); }
+    button.danger { background: transparent; color: #f87171; border: 1px solid #f87171; padding: 10px 14px; cursor: pointer; }
+    ul.player-list { list-style: none; padding: 0; margin: 0; }
+    ul.player-list li { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #334155; min-height: 48px; }
+    ul.player-list li:last-child { border-bottom: none; }
+    .muted { color: var(--muted); font-size: 0.9rem; }
+    .error { color: #f87171; font-size: 0.9rem; margin: 8px 0 0; }
+    .team { background: var(--card); border-radius: 12px; padding: 16px; margin-bottom: 12px; border-left: 6px solid #22c55e; }
+    .team h3 { margin: 0 0 8px; font-size: 1rem; color: #22c55e; }
+    .chip { display: inline-block; background: #0b1220; border: 1px solid #334155; border-radius: 999px; padding: 8px 14px; margin: 4px 4px 0 0; font-size: 0.95rem; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .row > * { flex: 1; min-width: 120px; }
+    .hidden { display: none; }
+    @media (min-width: 480px) { button.primary { width: auto; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>&#9917; Football Teams</h1>
+      <nav>
+        <button id="nav-players" class="active" onclick="show('players')">Players</button>
+        <button id="nav-history" onclick="show('history')">History</button>
+      </nav>
+    </header>
+
+    <!-- Players view -->
+    <div id="view-players">
+      <div class="card">
+        <h2>Add a player</h2>
+        <form onsubmit="addPlayer(event)">
+          <div class="row">
+            <input type="text" id="new-name" placeholder="Player name" required>
+            <button class="primary" type="submit">Add</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Random teams for a training day</h2>
+        <form onsubmit="generate(event)">
+          <div class="row">
+            <input type="date" id="session-date">
+            <input type="number" id="team-size" min="1" placeholder="Players per team">
+          </div>
+          <button class="primary" type="submit">Generate teams</button>
+        </form>
+        <p class="error hidden" id="gen-error"></p>
+      </div>
+
+      <div class="card">
+        <h2>Players (<span id="player-count">0</span>)</h2>
+        <ul class="player-list" id="player-list"></ul>
+        <p class="muted hidden" id="no-players">No players yet &mdash; add some names above.</p>
+      </div>
+    </div>
+
+    <!-- Teams result view -->
+    <div id="view-session" class="hidden">
+      <div class="card">
+        <h2>Training day: <span id="sess-date"></span></h2>
+        <p class="muted">Target: <span id="sess-size"></span> players per team. Leftovers spread evenly.</p>
+      </div>
+      <div id="sess-teams"></div>
+      <p style="margin-top:8px;"><button class="danger" onclick="closeSession()">Close</button></p>
+    </div>
+
+    <!-- History view -->
+    <div id="view-history" class="hidden">
+      <div class="card">
+        <h2>Past training sessions</h2>
+        <ul class="player-list" id="history-list"></ul>
+        <p class="muted hidden" id="no-history">No sessions yet.</p>
+      </div>
+    </div>
+
+    <p class="muted">Data is stored on this device only.</p>
+  </div>
+
+<script>
+const KEY = "football-teams-data";
+
+function loadData() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    return raw ? JSON.parse(raw) : { players: [], sessions: [] };
+  } catch (e) { return { players: [], sessions: [] }; }
+}
+function saveData(data) { localStorage.setItem(KEY, JSON.stringify(data)); }
+
+let data = loadData();
+
+function today() { return new Date().toISOString().slice(0, 10); }
+
+function show(view) {
+  const views = ["players", "history"];
+  for (const v of views) {
+    document.getElementById("view-" + v).classList.toggle("hidden", v !== view);
+    document.getElementById("nav-" + v).classList.toggle("active", v === view);
+  }
+  document.getElementById("view-session").classList.add("hidden");
+  renderPlayers();
+  renderHistory();
+}
+
+function renderPlayers() {
+  const list = document.getElementById("player-list");
+  list.innerHTML = "";
+  const sorted = [...data.players].sort((a, b) => a.name.localeCompare(b.name));
+  document.getElementById("player-count").textContent = sorted.length;
+  document.getElementById("no-players").classList.toggle("hidden", sorted.length > 0);
+  for (const p of sorted) {
+    const li = document.createElement("li");
+    const nameSpan = document.createElement("span");
+    nameSpan.textContent = p.name;
+    const btn = document.createElement("button");
+    btn.className = "danger";
+    btn.textContent = "Remove";
+    btn.onclick = () => removePlayer(p.id);
+    li.appendChild(nameSpan);
+    li.appendChild(btn);
+    list.appendChild(li);
+  }
+}
+
+function addPlayer(e) {
+  e.preventDefault();
+  const name = document.getElementById("new-name").value.trim();
+  if (!name) return;
+  data.players.push({ id: Date.now(), name, created: today() });
+  saveData(data);
+  document.getElementById("new-name").value = "";
+  renderPlayers();
+}
+
+function removePlayer(id) {
+  data.players = data.players.filter(p => p.id !== id);
+  saveData(data);
+  renderPlayers();
+}
+
+function generate(e) {
+  e.preventDefault();
+  const err = document.getElementById("gen-error");
+  const size = parseInt(document.getElementById("team-size").value, 10);
+  const dateVal = document.getElementById("session-date").value || today();
+  err.classList.add("hidden");
+  if (!size || size <= 0) {
+    err.textContent = "Enter how many players per team, then press Generate again.";
+    err.classList.remove("hidden");
+    return;
+  }
+  if (data.players.length < 2) {
+    err.textContent = "Add at least two players before generating teams.";
+    err.classList.remove("hidden");
+    return;
+  }
+  const pool = [...data.players].sort(() => Math.random() - 0.5);
+  const nTeams = Math.ceil(pool.length / size);
+  const teams = Array.from({ length: nTeams }, () => []);
+  pool.forEach((p, i) => teams[i % nTeams].push(p.name));
+  const session = { id: Date.now(), date: dateVal, size, created: today(), teams };
+  data.sessions.push(session);
+  saveData(data);
+  renderSession(session);
+}
+
+function renderSession(session) {
+  document.getElementById("view-players").classList.add("hidden");
+  document.getElementById("view-history").classList.add("hidden");
+  document.getElementById("sess-date").textContent = session.date;
+  document.getElementById("sess-size").textContent = session.size;
+  const holder = document.getElementById("sess-teams");
+  holder.innerHTML = "";
+  session.teams.forEach((names, i) => {
+    const div = document.createElement("div");
+    div.className = "team";
+    const h = document.createElement("h3");
+    h.textContent = "Team " + (i + 1) + " (" + names.length + ")";
+    div.appendChild(h);
+    names.sort().forEach(n => {
+      const chip = document.createElement("span");
+      chip.className = "chip";
+      chip.textContent = n;
+      div.appendChild(chip);
+    });
+    holder.appendChild(div);
+  });
+  document.getElementById("view-session").classList.remove("hidden");
+}
+
+function closeSession() {
+  document.getElementById("view-session").classList.add("hidden");
+  show("players");
+}
+
+function renderHistory() {
+  const list = document.getElementById("history-list");
+  list.innerHTML = "";
+  document.getElementById("no-history").classList.toggle("hidden", data.sessions.length > 0);
+  const recent = [...data.sessions].reverse().slice(0, 20);
+  for (const s of recent) {
+    const count = s.teams.reduce((n, t) => n + t.length, 0);
+    const li = document.createElement("li");
+    const span = document.createElement("span");
+    span.textContent = s.date + " \u2014 " + count + " players, " + s.size + "/team";
+    const btn = document.createElement("button");
+    btn.textContent = "View";
+    btn.style.cssText = "background:#0b1220;border:1px solid #334155;color:#f1f5f9;padding:8px 12px;border-radius:8px;cursor:pointer;";
+    btn.onclick = () => renderSession(s);
+    li.appendChild(span);
+    li.appendChild(btn);
+    list.appendChild(li);
+  }
+}
+
+// init
+document.getElementById("session-date").value = today();
+renderPlayers();
+renderHistory();
+</script>
+</body>
+</html>
