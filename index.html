@@ -4,6 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Football Teams</title>
+  <meta name="theme-color" content="#0f172a">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon-180.png">
   <style>
     :root {
       --bg: #0f172a;
@@ -245,6 +248,11 @@ function renderHistory() {
 document.getElementById("session-date").value = today();
 renderPlayers();
 renderHistory();
+
+// Register the service worker for offline support.
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js");
+}
 </script>
 </body>
 </html>
