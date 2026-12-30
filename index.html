@@ -71,10 +71,10 @@
           </div>
           <select id="new-position" style="margin-top:8px;background:#0b1220;color:#f1f5f9;border:1px solid #334155;">
             <option value="">Position (optional)</option>
-            <option>Goalkeeper</option>
-            <option>Defender</option>
-            <option>Midfielder</option>
-            <option>Forward</option>
+            <option>GK</option>
+            <option>DF</option>
+            <option>MF</option>
+            <option>FW</option>
             <option>Any</option>
           </select>
         </form>
@@ -137,10 +137,10 @@
         <div style="margin-top:12px;">
           <select id="edit-position" style="background:#0b1220;color:#f1f5f9;border:1px solid #334155;width:100%;">
             <option value="">No position</option>
-            <option>Goalkeeper</option>
-            <option>Defender</option>
-            <option>Midfielder</option>
-            <option>Forward</option>
+            <option>GK</option>
+            <option>DF</option>
+            <option>MF</option>
+            <option>FW</option>
             <option>Any</option>
           </select>
         </div>
@@ -170,6 +170,14 @@ function saveData(data) {
 }
 
 let data = loadData();
+
+// Migrate old full-name positions to abbreviations.
+const POS_MAP = { Goalkeeper: "GK", Defender: "DF", Midfielder: "MF", Forward: "FW" };
+let migrated = false;
+data.players.forEach(p => {
+  if (POS_MAP[p.position]) { p.position = POS_MAP[p.position]; migrated = true; }
+});
+if (migrated) saveData(data);
 
 function today() { return new Date().toISOString().slice(0, 10); }
 
