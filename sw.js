@@ -1,5 +1,5 @@
 // Service worker: caches the app so it works offline after first load.
-const CACHE = "football-teams-v2";
+const CACHE = "football-teams-v3";
 const ASSETS = ["./", "./index.html", "./manifest.json", "./icon-180.png", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", (event) => {

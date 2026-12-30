@@ -41,7 +41,9 @@
     .error { color: #f87171; font-size: 0.9rem; margin: 8px 0 0; }
     .team { background: var(--card); border-radius: 12px; padding: 16px; margin-bottom: 12px; border-left: 6px solid #22c55e; }
     .team h3 { margin: 0 0 8px; font-size: 1rem; color: #22c55e; }
-    .chip { display: inline-block; background: #0b1220; border: 1px solid #334155; border-radius: 999px; padding: 8px 14px; margin: 4px 4px 0 0; font-size: 0.95rem; }
+    .chip { display: inline-flex; align-items: center; gap: 8px; background: #0b1220; border: 1px solid #334155; border-radius: 999px; padding: 8px 14px; margin: 4px 4px 0 0; font-size: 0.95rem; }
+    .chipimg { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; border: 1px solid #334155; }
+    .chip .badge { margin-left: 0; padding: 2px 8px; font-size: 0.72rem; }
     .row { display: flex; gap: 8px; flex-wrap: wrap; }
     .row > * { flex: 1; min-width: 120px; }
     .hidden { display: none; }
@@ -337,7 +339,7 @@ function generate(e) {
   const pool = [...data.players].sort(() => Math.random() - 0.5);
   const nTeams = Math.ceil(pool.length / size);
   const teams = Array.from({ length: nTeams }, () => []);
-  pool.forEach((p, i) => teams[i % nTeams].push(p.name));
+  pool.forEach((p, i) => teams[i % nTeams].push(p.id));
   const session = { id: Date.now(), date: dateVal, size, created: today(), teams };
   data.sessions.push(session);
   saveData(data);
@@ -351,16 +353,38 @@ function renderSession(session) {
   document.getElementById("sess-size").textContent = session.size;
   const holder = document.getElementById("sess-teams");
   holder.innerHTML = "";
-  session.teams.forEach((names, i) => {
+  session.teams.forEach((members, i) => {
     const div = document.createElement("div");
     div.className = "team";
     const h = document.createElement("h3");
-    h.textContent = "Team " + (i + 1) + " (" + names.length + ")";
+    h.textContent = "Team " + (i + 1) + " (" + members.length + ")";
     div.appendChild(h);
-    names.sort().forEach(n => {
+    // Entries are player ids (new sessions) or names (older sessions).
+    const rows = members.map(m => {
+      const p = typeof m === "number"
+        ? data.players.find(x => x.id === m)
+        : data.players.find(x => x.name === m);
+      return { p, label: p ? p.name : (typeof m === "number" ? "Removed player" : m) };
+    }).sort((a, b) => a.label.localeCompare(b.label));
+    rows.forEach(({ p, label }) => {
       const chip = document.createElement("span");
       chip.className = "chip";
-      chip.textContent = n;
+      if (p && p.photo) {
+        const img = document.createElement("img");
+        img.className = "chipimg";
+        img.src = p.photo;
+        img.alt = label;
+        chip.appendChild(img);
+      }
+      const nameSpan = document.createElement("span");
+      nameSpan.textContent = label;
+      chip.appendChild(nameSpan);
+      if (p && p.position) {
+        const badge = document.createElement("span");
+        badge.className = "badge";
+        badge.textContent = p.position;
+        chip.appendChild(badge);
+      }
       div.appendChild(chip);
     });
     holder.appendChild(div);
