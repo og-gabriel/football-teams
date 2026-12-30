@@ -30,6 +30,10 @@
     button.primary { background: var(--accent); color: #fff; font-weight: 600; width: 100%; margin-top: 8px; padding: 14px; cursor: pointer; }
     button.primary:hover { background: var(--accent-dark); }
     button.danger { background: transparent; color: #f87171; border: 1px solid #f87171; padding: 10px 14px; cursor: pointer; }
+    button.editbtn { background: #0b1220; border: 1px solid #334155; color: #f1f5f9; padding: 10px 14px; border-radius: 10px; cursor: pointer; font-size: 0.95rem; }
+    .avatar { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; border: 1px solid #334155; }
+    .badge { display: inline-block; background: #0b1220; border: 1px solid #334155; border-radius: 999px; padding: 3px 10px; font-size: 0.78rem; color: var(--muted); margin-left: 8px; }
+    .pinfo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     ul.player-list { list-style: none; padding: 0; margin: 0; }
     ul.player-list li { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #334155; min-height: 48px; }
     ul.player-list li:last-child { border-bottom: none; }
@@ -63,6 +67,14 @@
             <input type="text" id="new-name" placeholder="Player name" required>
             <button class="primary" type="submit">Add</button>
           </div>
+          <select id="new-position" style="margin-top:8px;background:#0b1220;color:#f1f5f9;border:1px solid #334155;">
+            <option value="">Position (optional)</option>
+            <option>Goalkeeper</option>
+            <option>Defender</option>
+            <option>Midfielder</option>
+            <option>Forward</option>
+            <option>Any</option>
+          </select>
         </form>
       </div>
 
@@ -104,6 +116,37 @@
       </div>
     </div>
 
+    <!-- Edit player view -->
+    <div id="view-edit" class="hidden">
+      <div class="card">
+        <h2>Edit player</h2>
+        <div style="display:flex;align-items:center;gap:14px;margin-bottom:12px;">
+          <img id="edit-photo" class="avatar" alt="player photo" style="width:72px;height:72px;">
+          <div>
+            <p style="margin:0;" id="edit-name"></p>
+            <p class="muted" id="edit-position-label" style="margin:4px 0 0;"></p>
+          </div>
+        </div>
+        <label for="edit-photo-input" style="display:block;margin-bottom:8px;">
+          <button class="editbtn" type="button" onclick="document.getElementById('edit-photo-input').click()">Choose photo (camera or gallery)</button>
+        </label>
+        <input type="file" id="edit-photo-input" accept="image/*" style="display:none;" onchange="onPhotoPicked(event)">
+        <button class="danger hidden" type="button" id="edit-remove-photo" onclick="removePhoto()">Remove photo</button>
+        <div style="margin-top:12px;">
+          <select id="edit-position" style="background:#0b1220;color:#f1f5f9;border:1px solid #334155;width:100%;">
+            <option value="">No position</option>
+            <option>Goalkeeper</option>
+            <option>Defender</option>
+            <option>Midfielder</option>
+            <option>Forward</option>
+            <option>Any</option>
+          </select>
+        </div>
+        <button class="primary" type="button" onclick="saveEdit()">Save</button>
+        <p style="margin-top:8px;"><button class="danger" type="button" onclick="closeEdit()">Close</button></p>
+      </div>
+    </div>
+
     <p class="muted">Data is stored on this device only.</p>
   </div>
 
@@ -116,7 +159,13 @@ function loadData() {
     return raw ? JSON.parse(raw) : { players: [], sessions: [] };
   } catch (e) { return { players: [], sessions: [] }; }
 }
-function saveData(data) { localStorage.setItem(KEY, JSON.stringify(data)); }
+function saveData(data) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(data));
+  } catch (e) {
+    alert("Storage is full — try removing some player photos, then save again.");
+  }
+}
 
 let data = loadData();
 
@@ -129,6 +178,7 @@ function show(view) {
     document.getElementById("nav-" + v).classList.toggle("active", v === view);
   }
   document.getElementById("view-session").classList.add("hidden");
+  document.getElementById("view-edit").classList.add("hidden");
   renderPlayers();
   renderHistory();
 }
@@ -141,13 +191,33 @@ function renderPlayers() {
   document.getElementById("no-players").classList.toggle("hidden", sorted.length > 0);
   for (const p of sorted) {
     const li = document.createElement("li");
+    const info = document.createElement("span");
+    info.className = "pinfo";
+    if (p.photo) {
+      const img = document.createElement("img");
+      img.className = "avatar";
+      img.src = p.photo;
+      info.appendChild(img);
+    }
     const nameSpan = document.createElement("span");
     nameSpan.textContent = p.name;
+    info.appendChild(nameSpan);
+    if (p.position) {
+      const badge = document.createElement("span");
+      badge.className = "badge";
+      badge.textContent = p.position;
+      info.appendChild(badge);
+    }
+    const editBtn = document.createElement("button");
+    editBtn.className = "editbtn";
+    editBtn.textContent = "Edit";
+    editBtn.onclick = () => openEdit(p.id);
     const btn = document.createElement("button");
     btn.className = "danger";
     btn.textContent = "Remove";
     btn.onclick = () => removePlayer(p.id);
-    li.appendChild(nameSpan);
+    li.appendChild(info);
+    li.appendChild(editBtn);
     li.appendChild(btn);
     list.appendChild(li);
   }
@@ -157,10 +227,89 @@ function addPlayer(e) {
   e.preventDefault();
   const name = document.getElementById("new-name").value.trim();
   if (!name) return;
-  data.players.push({ id: Date.now(), name, created: today() });
+  const position = document.getElementById("new-position").value;
+  data.players.push({ id: Date.now(), name, created: today(), position, photo: null });
   saveData(data);
   document.getElementById("new-name").value = "";
+  document.getElementById("new-position").value = "";
   renderPlayers();
+}
+
+// --- Edit player: photo + position ---
+let editingId = null;
+let pendingPhoto = null;
+
+function findPlayer(id) { return data.players.find(p => p.id === id); }
+
+function openEdit(id) {
+  const p = findPlayer(id);
+  if (!p) return;
+  editingId = id;
+  pendingPhoto = null;
+  document.getElementById("edit-name").textContent = p.name;
+  document.getElementById("edit-position-label").textContent = p.position || "No position set";
+  const img = document.getElementById("edit-photo");
+  if (p.photo) { img.src = p.photo; img.style.display = ""; } else { img.style.display = "none"; }
+  document.getElementById("edit-remove-photo").classList.toggle("hidden", !p.photo);
+  document.getElementById("edit-position").value = p.position || "";
+  document.getElementById("view-players").classList.add("hidden");
+  document.getElementById("view-history").classList.add("hidden");
+  document.getElementById("view-session").classList.add("hidden");
+  document.getElementById("view-edit").classList.remove("hidden");
+}
+
+function compressImage(file, done) {
+  const img = new Image();
+  img.onload = () => {
+    const max = 320;
+    const scale = Math.min(1, max / Math.max(img.width, img.height));
+    const w = Math.round(img.width * scale), h = Math.round(img.height * scale);
+    const canvas = document.createElement("canvas");
+    canvas.width = w; canvas.height = h;
+    canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+    done(canvas.toDataURL("image/jpeg", 0.75));
+  };
+  img.onerror = () => alert("Could not read that image — try another one.");
+  img.src = URL.createObjectURL(file);
+}
+
+function onPhotoPicked(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  compressImage(file, (dataUrl) => {
+    pendingPhoto = dataUrl;
+    const img = document.getElementById("edit-photo");
+    img.src = dataUrl;
+    img.style.display = "";
+    document.getElementById("edit-remove-photo").classList.remove("hidden");
+  });
+  e.target.value = "";
+}
+
+function removePhoto() {
+  pendingPhoto = null;
+  const img = document.getElementById("edit-photo");
+  img.src = "";
+  img.style.display = "none";
+  document.getElementById("edit-remove-photo").classList.add("hidden");
+}
+
+function saveEdit() {
+  const p = findPlayer(editingId);
+  if (!p) return;
+  p.position = document.getElementById("edit-position").value;
+  if (pendingPhoto) p.photo = pendingPhoto;
+  else if (document.getElementById("edit-photo").style.display === "none") p.photo = null;
+  saveData(data);
+  renderPlayers();
+  closeEdit();
+}
+
+function closeEdit() {
+  editingId = null;
+  pendingPhoto = null;
+  document.getElementById("view-edit").classList.add("hidden");
+  show("players");
 }
 
 function removePlayer(id) {
