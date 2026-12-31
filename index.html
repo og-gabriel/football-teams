@@ -113,7 +113,7 @@
     <div id="view-session" class="hidden">
       <div class="card">
         <h2>Training day: <span id="sess-date"></span></h2>
-        <p class="muted">Target: <span id="sess-size"></span> players per team. Leftovers spread evenly.</p>
+        <p class="muted" id="sess-note"></p>
       </div>
       <div id="sess-teams"></div>
       <p style="margin-top:8px;"><button class="danger" onclick="closeSession()">Close</button></p>
@@ -358,8 +358,24 @@ function generate(e) {
   const pool = [...data.players].sort(() => Math.random() - 0.5);
   const nTeams = Math.ceil(pool.length / size);
   const teams = Array.from({ length: nTeams }, () => []);
-  pool.forEach((p, i) => teams[i % nTeams].push(p.id));
-  const session = { id: Date.now(), date: dateVal, size, created: today(), teams };
+  const hasPositions = pool.some(p => p.position);
+  if (!hasPositions) {
+    // No positions set: plain random draw, as before.
+    pool.forEach((p, i) => teams[i % nTeams].push(p.id));
+  } else {
+    // Positions set: spread each position group evenly across teams.
+    const groups = {};
+    for (const p of pool) {
+      const key = p.position || "Any";
+      (groups[key] = groups[key] || []).push(p);
+    }
+    let offset = 0;
+    for (const key of Object.keys(groups).sort()) {
+      groups[key].forEach((p, i) => teams[(offset + i) % nTeams].push(p.id));
+      offset++;
+    }
+  }
+  const session = { id: Date.now(), date: dateVal, size, created: today(), teams, balanced: hasPositions };
   data.sessions.push(session);
   saveData(data);
   renderSession(session);
@@ -369,7 +385,9 @@ function renderSession(session) {
   document.getElementById("view-players").classList.add("hidden");
   document.getElementById("view-history").classList.add("hidden");
   document.getElementById("sess-date").textContent = session.date;
-  document.getElementById("sess-size").textContent = session.size;
+  document.getElementById("sess-note").textContent =
+    "Target: " + session.size + " players per team. " +
+    (session.balanced ? "Balanced by position." : "Random draw. Leftovers spread evenly.");
   const holder = document.getElementById("sess-teams");
   holder.innerHTML = "";
   session.teams.forEach((members, i) => {
